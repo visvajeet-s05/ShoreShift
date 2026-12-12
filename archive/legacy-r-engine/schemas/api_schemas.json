@@ -1,0 +1,103 @@
+{
+  "service": "ShoreShift R Plumber API",
+  "version": "1.0.0",
+  "endpoints": {
+    "GET /health": {
+      "response": {
+        "ok": true,
+        "status": "healthy",
+        "service": "ShoreShift R Plumber Engine",
+        "provenance": { "engine": "ShoreShift-R-Plumber", "r_version": "R 4.x", "packages": {} }
+      }
+    },
+    "POST /process/validate-image": {
+      "request": {
+        "raster_path": "/abs/path/to/scene.tif",
+        "satellite_source": "Sentinel-2 | Landsat 8 | Landsat 9",
+        "acquisition_date": "2023-03-14",
+        "aoi_geojson": "/abs/path/to/aoi.geojson",
+        "band_map": { "green": 3, "nir": 8, "swir1": 11 },
+        "qa_band_index": 12,
+        "reference_raster_path": "/abs/path/to/ref_scene.tif",
+        "cloud_threshold_pct": 20
+      }
+    },
+    "POST /process/ndwi": {
+      "request": { "raster_path": "/abs/path/to/scene.tif", "satellite_source": "Sentinel-2 | Landsat 8 | Landsat 9", "green_band": 3, "nir_band": 8 }
+    },
+    "POST /process/mndwi": {
+      "request": { "raster_path": "/abs/path/to/scene.tif", "satellite_source": "Sentinel-2 | Landsat 8 | Landsat 9", "green_band": 3, "swir1_band": 11 }
+    },
+    "POST /process/otsu": {
+      "request": { "index_raster_path": "/abs/path/to/ndwi.tif", "n_bins": 256 }
+    },
+    "POST /process/extract-shoreline": {
+      "request": {
+        "raster_path": "/abs/path/to/scene.tif",
+        "satellite_source": "Sentinel-2 | Landsat 8 | Landsat 9",
+        "method": "NDWI | MNDWI | Otsu (NDWI) | Otsu (MNDWI) | U-Net | DeepLabV3+ | CoastSat",
+        "green_band": 3,
+        "nir_band": 8,
+        "swir1_band": 11,
+        "manual_threshold": null,
+        "weights_path": null
+      }
+    },
+    "POST /process/validate-shoreline": {
+      "request": {
+        "extracted_geojson_path": "/abs/path/to/extracted.geojson",
+        "reference_geojson_path": "/abs/path/to/reference.geojson",
+        "reference_date": "2023-03-15",
+        "reference_uncertainty_m": 2.5,
+        "split_role": "selection | validation"
+      }
+    },
+    "POST /process/select-method": {
+      "request": {
+        "study_area_name": "Marina Beach, Chennai",
+        "environment_type": "Sandy coastline | Urban or engineered coastline | River-mouth coastline",
+        "beach_slope_deg": 4.2,
+        "tide_range_m": 0.65,
+        "image_cloud_pct": 8.0,
+        "method_evaluations": [
+          { "method": "MNDWI", "positional_rmse_m": 6.4, "mae_m": 5.1, "f1_score": 0.91, "ashman_d_separability": 2.4, "split_role": "selection" }
+        ]
+      }
+    },
+    "POST /process/uncertainty": {
+      "request": {
+        "delta_h_m": 0.55,
+        "beach_slope_deg": 4.0,
+        "slope_uncertainty_deg": 0.6,
+        "u_registration_m": 4.5,
+        "u_extraction_m": 6.2,
+        "monte_carlo_n": 5000
+      }
+    },
+    "POST /process/change-rates": {
+      "request": {
+        "observations": [
+          { "transect_id": "TN-MAR-01", "study_area": "Marina Beach, Chennai", "date": "2016-02-12", "position_m": 142.4, "uncertainty_m": 9.8, "satellite_source": "Landsat 8" },
+          { "transect_id": "TN-MAR-01", "study_area": "Marina Beach, Chennai", "date": "2024-02-18", "position_m": 124.1, "uncertainty_m": 7.4, "satellite_source": "Sentinel-2" }
+        ]
+      }
+    },
+    "POST /process/detectability": {
+      "request": {
+        "z_critical": 1.96,
+        "transects": [
+          { "transect_id": "TN-MAR-01", "n_observations": 8, "nsm_m": -18.3, "u_initial_m": 9.8, "u_final_m": 7.4, "seasonal_variability_m": 3.1, "lrr_ci95_low_m_yr": -3.1, "lrr_ci95_high_m_yr": -1.4 }
+        ]
+      }
+    },
+    "POST /process/reliability-map": {
+      "request": {
+        "transects": [
+          { "transect_id": "TN-MAR-01", "study_area": "Marina Beach, Chennai", "classification": "Detectable erosion", "nsm_m": -18.3, "epr_m_yr": -2.29, "lrr_m_yr": -2.25, "combined_uncertainty_m": 12.67, "coordinates": [[80.282, 13.050], [80.285, 13.050]] }
+        ]
+      }
+    },
+    "GET /results/{analysis_id}": { "description": "Fetch JSON record by analysis_id" },
+    "GET /results/{analysis_id}/download": { "description": "Download GeoJSON or JSON artifact" }
+  }
+}

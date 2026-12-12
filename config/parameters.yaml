@@ -1,0 +1,59 @@
+parameters:
+  # Conformal prediction
+  conformal:
+    nominal_coverage: [80, 90, 95]  # report all three
+    nonconformity_score: "normalized_absolute_residual"  # |y - y_hat| / sigma or raw |residual|
+    model: "HistGradientBoostingRegressor"  # sklearn; default params
+    split_method: "random"  # or "time-blocked" or "site-blocked"
+    random_seed: 42
+    n_bootsrap_blocks: 50  # for CIs on metrics
+
+  # Abstention
+  abstention:
+    # Threshold: interval width / observed_change > abstain_threshold
+    # OR covariate distance > quantile threshold
+    # OR sparse data flag
+    interval_to_change_threshold: null  # set after calibration data analysis
+    covariate_distance_quantile: null  # set after calibration
+    min_observations_for_fit: 30  # minimum to fit conformal model
+
+  # Quality screening
+  quality:
+    cloud_max: 20  # percent whole scene
+    cloud_shadow_max: 15  # percent
+    haze_max: 15  # percent
+    sun_glint_max: 15  # percent
+    coast_buffer_km: 2  # buffer from transect for coast cloud fraction
+    coast_cloud_fraction_max: 30  # percent within buffer
+
+  # Transect generation
+  transects:
+    spacing_m: 100
+    max_per_site: 150
+    length_km: 3
+    shore_normal: true  # shore-normal orientation
+
+  # Change metrics
+  change_metrics:
+    nsm_window_km: 5  # NSM: normalize by window length
+    epr_window_km: 5  # EPR: end-point rate
+    lrr_years: 5  # LRR: linear regression rate per year
+
+  # Minimum detectable change
+  minimum_detectable:
+    confidence_level: 0.95  # for MDC calculation
+    formula: "combined_endpoint_uncertainty"  # sqrt(sigma1^2 + sigma2^2) * z_{1-alpha/2}
+
+  # Environment covariates
+  environment:
+    shore_type_classes: ["sandy", "muddy", "rocky", "mixed"]
+    # Distance to structure threshold (km) for structure masking
+    structure_distance_km: 2.0
+    # River mouth/inlet detection
+    river_inlet_search_km: 3.0
+
+  # Random seeds
+  seeds:
+    numpy: 42
+    python: 12345
+    earth_engine: 9999  # if using GEE

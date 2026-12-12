@@ -1,0 +1,13 @@
+ShoreShift database validation results
+Date: 2026-12-08 (Asia/Kolkata)
+Tool: installed better-sqlite3 opened data/shoreshift.sqlite with readonly=true,fileMustExist=true.
+Integrity check: ok.
+Foreign key check: no rows.
+Tables: study_areas, satellite_images, reference_shorelines, analyses, settings.
+Study areas (3): sa-adyar-mouth; sa-mahabalipuram; sa-marina-chennai.
+Study area names duplicate check (case/trim normalized): none.
+S1-S4 rows: none.
+Satellite image rows: 0.
+Reference shoreline rows: 0.
+Suitability confirmed flags: Marina=1; Mahabalipuram=0; Adyar=0. Marina flag conflicts with pending confirmation note; not changed.
+No inserts/updates/deletes executed.

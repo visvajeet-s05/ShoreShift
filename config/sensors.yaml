@@ -1,0 +1,51 @@
+sensors:
+  - name: "Landsat 5"
+    provider: "USGS Earth Engine"
+    collection: "LANDSAT/LT05/C02/T1_L2"
+    bands: ["SR_B1", "SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B7", "QA_PIXEL"]
+    wavelength: [0.63, 0.56, 0.48, 0.65, 0.86, 2.21]  # um
+    spatial_resolution_m: 30
+    temporal_revisit_days: 16
+    notes: "L7 SLC-off gap; use QA_PIXEL for cloud/masking; sensor-to-sensor calib needed"
+
+  - name: "Landsat 7"
+    provider: "USGS Earth Engine"
+    collection: "LANDSAT/LE07/C02/T1_L2"
+    bands: ["SR_B1", "SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B7", "QA_PIXEL"]
+    wavelength: [0.63, 0.56, 0.48, 0.65, 0.86, 2.21]  # um
+    spatial_resolution_m: 30
+    temporal_revisit_days: 16
+    notes: "Scan-line gap (SLC-off); high cloud cover in monsoon; QA_PIXEL mandatory"
+
+  - name: "Landsat 8"
+    provider: "USGS Earth Engine"
+    collection: "LANDSAT/LC08/C02/T1_L2"
+    bands: ["SR_B1", "SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B6", "SR_B7", "QA_PIXEL"]
+    wavelength: [0.44, 0.55, 0.64, 0.66, 0.84, 1.38, 2.20]  # um
+    spatial_resolution_m: 30
+    temporal_revisit_days: 16
+    notes: "High quality; SR product recommended"
+
+  - name: "Landsat 9"
+    provider: "USGS Earth Engine"
+    collection: "LANDSAT/LC09/C02/T1_L2"
+    bands: ["SR_B1", "SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B6", "SR_B7", "QA_PIXEL"]
+    wavelength: [0.44, 0.55, 0.64, 0.66, 0.84, 1.38, 2.20]  # um
+    spatial_resolution_m: 30
+    temporal_revisit_days: 16
+    notes: "Latest Landsat; SR product"
+
+  - name: "Sentinel-2"
+    provider: "Copernicus / ESA"
+    collection: "SENTINEL-2_SR"
+    bands: ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B9", "B11", "B12", "QA60", "QA10", "QA60"]
+    wavelength: [0.443, 0.490, 0.560, 0.665, 0.705, 7.84, 0.783, 0.664, 0.865, 0.945, 1.375, 1.610]  # um
+    spatial_resolution_m: [10, 10, 10, 10, 20, 20, 20, 10, 20, 60, 20, 20]  # per band
+    temporal_revisit_days: 5  # (approx, with two satellites)
+    notes: "Baseline changes over processing baseline; use latest; B8A = red edge"
+
+# CoastSat-specific settings
+coastsat:
+  primary: true  # use CoastSat toolkit for sub-pixel extraction
+  method: " CoastSat"  # CoastSat-style sub-pixel waterline extraction
+  ndwi_otsu: false  # separate baseline method only

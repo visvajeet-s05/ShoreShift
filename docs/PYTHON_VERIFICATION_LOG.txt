@@ -1,0 +1,17 @@
+ShoreShift Python environment verification
+Date: 2026-12-08 (Asia/Kolkata)
+Executable: C:\Users\gokul\AppData\Local\Python\pythoncore-3.14-64\python.exe
+Command: python.exe --version; importlib.metadata inventory
+Result: Python 3.14.6
+numpy=2.4.6
+pandas=3.0.6
+geopandas=NOT INSTALLED
+rasterio=1.5.1
+shapely=2.1.2
+scikit-learn=1.9.1
+scipy=1.18.0
+statsmodels=0.15.0
+matplotlib=3.11.1
+earthengine-api=NOT INSTALLED
+pystac-client=NOT INSTALLED
+Note: Windows Store python alias did not launch; full-path executable worked. No packages installed.

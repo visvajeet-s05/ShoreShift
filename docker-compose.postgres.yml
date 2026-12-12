@@ -1,0 +1,38 @@
+# PostgreSQL/PostGIS overlay for ShoreShift.
+#
+#   $env:POSTGRES_PASSWORD="change-me"          # PowerShell
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --build
+#
+# The API container still owns the worker pool and scheduler. Migrations run on
+# startup and create the PostGIS extension when the role is allowed to.
+#
+# NOTE: this overlay mirrors the SQLAlchemy/PostGIS path in backend/db/session.py
+# and backend/db/migrations.py. It could not be executed in the development
+# environment because Docker is unavailable there; verify it on the target host
+# before relying on it (see DEPLOYMENT.md and TEST_REPORT.md).
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shoreshift
+      POSTGRES_USER: shoreshift
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - shoreshift-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shoreshift -d shoreshift"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    environment:
+      DATABASE_URL: postgresql+psycopg://shoreshift:${POSTGRES_PASSWORD}@db:5432/shoreshift
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  shoreshift-pgdata:

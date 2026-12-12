@@ -1,0 +1,55 @@
+sites:
+  # S1: Chennai-Ennore-Kattupalli harbour/structure-influenced
+  S1:
+    lat_range: [13.05, 13.35]
+    lon_range: [80.25, 80.45]
+    description: "Harbour/structure-influenced: ports, breakwaters, groynes"
+    mask_structure_affected: true
+    roi_km: 15  # max alongshore length
+
+  # S2: Cauvery delta/estuarine
+  S2:
+    lat_range: [10.75, 11.40]
+    lon_range: [79.75, 80.00]
+    description: "Deltaic/estuarine: river mouths, tidal inlets"
+    mask_structure_affected: true
+    roi_km: 15
+
+  # S3: Uvari-Tiruchendur open sandy
+  S3:
+    lat_range: [8.25, 8.55]
+    lon_range: [77.85, 78.20]
+    description: "Open sandy: southern coast, note Koodankulam structures"
+    mask_structure_affected: true
+    roi_km: 15
+
+  # S4: Gulf of Mannar mixed/low-energy
+  S4:
+    lat_range: [8.75, 9.30]
+    lon_range: [78.15, 78.85]
+    description: "Mixed/low-energy: reefs, low waves, muddy/rocky shore"
+    mask_structure_affected: true
+    roi_km: 15
+
+# Transect parameters (shared across sites)
+transect_spacing_m: 100
+max_transects_per_site: 150
+transect_length_km: 3  # from baseline inland
+
+# Reference data tier per site (CONFIRM WITH USER BEFORE EXPERIMENTS)
+reference_tier:
+  S1: "TIER_1_PENDING"  # options: TIER_1, TIER_2, TIER_3
+  S2: "TIER_1_PENDING"
+  S3: "TIER_1_PENDING"
+  S4: "TIER_1_PENDING"
+
+# Tide model
+tide_model: "FES2022_via_pyfes"  # or documented fallback
+tide_credentials: "NOT_PROVIDED"  # user to supply AVISO files or fallback
+
+# Wave data source
+wave_source: "ERA5_Copernicus_CDS"  # free account; resolution ~30 km coastal
+cds_key: "NOT_PROVIDED"  # user to supply or use documented alternative
+
+# Beach slope - sensitivity range (assumption, not estimated)
+beach_slope_range: [0.01, 0.1]  # tan(theta), i.e. 0.57 to 5.7 degrees

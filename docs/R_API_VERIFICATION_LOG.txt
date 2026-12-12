@@ -1,0 +1,14 @@
+ShoreShift R package and API verification log
+Date: 2026-12-08 (Asia/Kolkata)
+Rscript: C:\Program Files\R\R-4.6.2\bin\Rscript.exe
+Command 1: Rscript --version
+Result: Rscript (R) version 4.6.2 (2026-10-29)
+Command 2: required namespace/version probe from install_packages.R
+Packages: plumber, jsonlite, terra, sf, dplyr, ggplot2, exactextractr, trend, lwgeom, geojsonsf
+Result: each NOT INSTALLED; no versions available.
+Command 3: plumber::plumb("r-engine/plumber.R") startup probe
+Result: ERROR: there is no package called 'plumber'; startup aborted before bind/listen.
+Port 8000: API connectivity NOT VERIFIED; no successful health request.
+Separate TCP probe to 127.0.0.1:8000: connection failed (no listener at probe time).
+R emitted LC_COLLATE, LC_CTYPE, LC_MONETARY, LC_TIME C.UTF-8 startup warnings.
+No packages installed; no large data downloaded.
