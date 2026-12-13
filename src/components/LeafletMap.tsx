@@ -50,14 +50,22 @@ interface LeafletMapProps {
   emptyOverlayText?: string;
 }
 
+const EMPTY_FEATURES: [] = [];
+
+function tooltipText(label: string) {
+  const content = document.createElement('span');
+  content.textContent = label;
+  return content;
+}
+
 export function LeafletMap({
   center = [10.8, 79.4],
   zoom = 7,
   heightClass = 'h-96',
-  markers = [],
-  polylines = [],
-  geoJsonLayers = [],
-  drawPolygonCoords = [],
+  markers = EMPTY_FEATURES,
+  polylines = EMPTY_FEATURES,
+  geoJsonLayers = EMPTY_FEATURES,
+  drawPolygonCoords = EMPTY_FEATURES,
   onSelectMarker,
   onMapClick,
   basemap = 'satellite',
@@ -148,7 +156,7 @@ export function LeafletMap({
           },
           onEachFeature: (feature, layer) => {
             if (gj.label) {
-              layer.bindTooltip(gj.label, { sticky: true });
+              layer.bindTooltip(tooltipText(gj.label), { sticky: true });
             }
             if (gj.onFeatureClick) {
               layer.on('click', () => gj.onFeatureClick!(feature));
@@ -169,7 +177,7 @@ export function LeafletMap({
         opacity: 0.92,
       });
       if (line.label) {
-        pl.bindTooltip(line.label, { sticky: true });
+        pl.bindTooltip(tooltipText(line.label), { sticky: true });
       }
       if (line.onClick) {
         pl.on('click', line.onClick);
@@ -210,9 +218,16 @@ export function LeafletMap({
         fillColor: m.color ?? (m.confirmed ? '#0d9488' : '#0284c7'),
         fillOpacity: 0.95,
       });
-      marker.bindTooltip(
-        `<div class="text-xs font-medium">${m.name}</div>${m.subtitle ? `<div class="text-[11px] text-slate-500">${m.subtitle}</div>` : ''}`
-      );
+      const caption = document.createElement('div');
+      const name = tooltipText(m.name);
+      name.className = 'block text-xs font-medium';
+      caption.append(name);
+      if (m.subtitle) {
+        const subtitle = tooltipText(m.subtitle);
+        subtitle.className = 'block text-[11px] text-slate-500';
+        caption.append(subtitle);
+      }
+      marker.bindTooltip(caption);
       if (onSelectMarker) {
         marker.on('click', () => onSelectMarker(m.id, m.payload));
       }

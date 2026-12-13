@@ -14,35 +14,36 @@ import type { ToastNotification } from '../components/NotificationStack';
 
 interface AdminPageProps {
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
+  canManageAccounts: boolean;
+  canDiscover: boolean;
 }
 
-export function AdminPage({ onNotify }: AdminPageProps) {
+export function AdminPage({ onNotify, canManageAccounts, canDiscover }: AdminPageProps) {
   const [health, setHealth] = useState<any>(null);
   const [configs, setConfigs] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [triggering, setTriggering] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const [h, c, u, l] = await Promise.all([
-        api.getSystemHealth(),
-        api.getConfigs(),
-        api.getUsers(),
-        api.getAuditLogs(),
-      ]);
-      setHealth(h);
-      setConfigs(c.configs);
-      setUsers(u.users);
-      setLogs(l.audit_logs);
-    } catch (err: any) {
-      onNotify({ type: 'error', title: 'Admin data failed to load', message: err.message });
-    } finally {
-      setLoading(false);
+    setFailed([]);
+    const sections = [
+      { label: 'System health', load: async () => setHealth(await api.getSystemHealth()) },
+      { label: 'Processing configurations', load: async () => setConfigs((await api.getConfigs()).configs) },
+    ];
+    if (canManageAccounts) {
+      sections.push(
+        { label: 'Accounts', load: async () => setUsers((await api.getUsers()).users) },
+        { label: 'Audit trail', load: async () => setLogs((await api.getAuditLogs()).audit_logs) },
+      );
     }
-  }, [onNotify]);
+    const results = await Promise.allSettled(sections.map((section) => section.load()));
+    setFailed(sections.filter((_, index) => results[index].status === 'rejected').map(({ label }) => label));
+    setLoading(false);
+  }, [canManageAccounts]);
 
   useEffect(() => {
     load();
@@ -79,7 +80,11 @@ export function AdminPage({ onNotify }: AdminPageProps) {
       label: 'API & database',
       value: health ? (health.ok ? 'Healthy' : 'Degraded') : '—',
       ok: Boolean(health?.ok),
-      detail: health?.database?.journal_mode ? `journal ${health.database.journal_mode}` : '',
+      detail: health?.database?.dialect === 'sqlite'
+        ? `SQLite · journal ${health.database.journal_mode ?? 'unavailable'}`
+        : health?.database?.dialect === 'postgresql'
+          ? `PostgreSQL · PostGIS ${health.database.postgis_version ?? 'unavailable'}`
+          : '',
       icon: Database,
     },
     {
@@ -116,21 +121,26 @@ export function AdminPage({ onNotify }: AdminPageProps) {
           <p className="ss-eyebrow">System</p>
           <h2 className="ss-page-title mt-1">Administration</h2>
           <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--muted)]">
-            Runtime health, provider connectivity, processing configurations, accounts and the audit trail. All admin
-            routes require an authenticated administrative role.
+            Runtime health, provider connectivity and processing configurations.
+            {canManageAccounts ? ' Administrator access includes accounts and the audit trail.' : ' Accounts and audit events require administrator access.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={trigger} disabled={triggering} className="ss-btn ss-btn-primary">
+        <div className="flex flex-wrap items-center gap-2">
+          {canDiscover && <button type="button" onClick={trigger} disabled={triggering} className="ss-btn ss-btn-primary">
             <RefreshCw className={`h-3.5 w-3.5 ${triggering ? 'animate-spin' : ''}`} />
             {triggering ? 'Running discovery…' : 'Trigger discovery now'}
-          </button>
-          <button type="button" onClick={load} className="ss-btn ss-btn-secondary">
+          </button>}
+          <button type="button" onClick={load} disabled={loading} className="ss-btn ss-btn-secondary">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
       </div>
+      {failed.length > 0 && (
+        <p role="alert" className="ss-card p-3 text-sm text-[var(--danger)]">
+          Could not load {failed.join(', ')}. Use Refresh to try again.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {healthCards.map((k) => {
@@ -141,7 +151,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                 <p className="text-[11px] font-medium text-[var(--muted)]">{k.label}</p>
                 <Icon className={`h-3.5 w-3.5 ${k.ok ? 'text-[var(--sea)]' : 'text-[var(--danger)]'}`} />
               </div>
-              <p className={`mt-1.5 font-display text-[15px] font-semibold ${k.ok ? 'text-[var(--ink)]' : 'text-[var(--danger)]'}`}>
+              <p className={`mt-1.5 break-words font-display text-[15px] font-semibold ${k.ok ? 'text-[var(--ink)]' : 'text-[var(--danger)]'}`}>
                 {k.value}
               </p>
               {k.detail ? <p className="mt-0.5 font-mono text-[10px] text-[var(--faint)]">{k.detail}</p> : null}
@@ -224,7 +234,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
         </section>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {canManageAccounts && <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <section className="ss-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
             <h3 className="ss-section-title inline-flex items-center gap-2">
@@ -294,7 +304,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
             )}
           </ul>
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

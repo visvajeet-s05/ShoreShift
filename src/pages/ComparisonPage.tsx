@@ -5,6 +5,7 @@ import type { ComparisonItem, ExtractedShorelineItem, StudyAreaItem } from '../t
 import type { ToastNotification } from '../components/NotificationStack';
 
 interface ComparisonPageProps {
+  canAnalyse: boolean;
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
@@ -25,7 +26,7 @@ const human = (s: string) =>
     .replace(/_/g, ' ')
     .replace(/^./, (c) => c.toUpperCase());
 
-export function ComparisonPage({ studyAreas, selectedLocationId, onNotify }: ComparisonPageProps) {
+export function ComparisonPage({ canAnalyse, studyAreas, selectedLocationId, onNotify }: ComparisonPageProps) {
   const [comparisons, setComparisons] = useState<ComparisonItem[]>([]);
   const [shorelines, setShorelines] = useState<ExtractedShorelineItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -63,6 +64,8 @@ export function ComparisonPage({ studyAreas, selectedLocationId, onNotify }: Com
   );
   const landsatOptions = siteShorelines.filter((s) => s.sensor.startsWith('landsat'));
   const sentinelOptions = siteShorelines.filter((s) => s.sensor.startsWith('sentinel'));
+  const canCompare = canAnalyse && !!siteId && landsatOptions.some((s) => s.id === landsatId)
+    && sentinelOptions.some((s) => s.id === sentinelId);
 
   const summary = useMemo(() => {
     const ok = comparisons.filter((c) => c.comparison_status === 'COMPARISON_SUCCESS');
@@ -175,11 +178,14 @@ export function ComparisonPage({ studyAreas, selectedLocationId, onNotify }: Com
               </option>
             ))}
           </select>
-          <button type="button" onClick={create} className="ss-btn ss-btn-primary">
+          <button type="button" onClick={create} disabled={!canCompare} aria-describedby="comparison-prerequisites" className="ss-btn ss-btn-primary">
             <Play className="h-3.5 w-3.5" />
             Compare
           </button>
         </div>
+        <p id="comparison-prerequisites" className="mt-2 text-xs text-[var(--muted)]">
+          {canAnalyse ? 'Choose a study area and one processed shoreline from each sensor.' : 'Your account has read-only analysis access.'}
+        </p>
         {(landsatOptions.length === 0 || sentinelOptions.length === 0) && (
           <p className="mt-2.5 flex items-start gap-2 rounded-[10px] border border-amber-200 bg-[var(--warn-tint)] px-3 py-2 text-[11.5px] leading-relaxed text-[#7c4405]">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />

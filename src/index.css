@@ -31,7 +31,7 @@
   --ink: #0c1a28;
   --text: #16232f;
   --muted: #5a6b7c;
-  --faint: #8496a8;
+  --faint: #5d7185;
   --line: #e2e8ef;
   --line-strong: #cfd9e4;
   --surface: #ffffff;
@@ -87,9 +87,14 @@
   }
 
   :focus-visible {
-    outline: none;
+    outline: 2px solid #0a6a63;
+    outline-offset: 2px;
     box-shadow: var(--ring);
     border-radius: 6px;
+  }
+
+  aside :focus-visible {
+    outline-color: #74dfd2;
   }
 
   a {
@@ -387,10 +392,26 @@
    ------------------------------------------------------------------------ */
 
 .ss-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
+}
+
+@media (max-width: 639px) {
+  .ss-table th:first-child,
+  .ss-table td:first-child {
+    position: sticky;
+    left: 0;
+    background: #fff;
+  }
+
+  .ss-table th:first-child {
+    background: #f7fafb;
+    z-index: 1;
+  }
 }
 
 .ss-table {

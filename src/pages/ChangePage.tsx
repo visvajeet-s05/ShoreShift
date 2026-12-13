@@ -5,6 +5,7 @@ import type { ChangeResultItem, StudyAreaItem } from '../types/shoreshift';
 import type { ToastNotification } from '../components/NotificationStack';
 
 interface ChangePageProps {
+  canAnalyse: boolean;
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
@@ -26,7 +27,7 @@ const statusChip = (status: string) => {
   return 'ss-chip';
 };
 
-export function ChangePage({ studyAreas, selectedLocationId, onNotify }: ChangePageProps) {
+export function ChangePage({ canAnalyse, studyAreas, selectedLocationId, onNotify }: ChangePageProps) {
   const [changes, setChanges] = useState<ChangeResultItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
@@ -140,12 +141,14 @@ export function ChangePage({ studyAreas, selectedLocationId, onNotify }: ChangeP
             <option value="historical">Historical trend (all observations)</option>
             <option value="latest_vs_previous">Latest vs previous observation</option>
           </select>
-          <button type="button" onClick={run} disabled={running} className="ss-btn ss-btn-primary">
+          <button type="button" onClick={run} disabled={running || !canAnalyse || !studyAreas.some((area) => area.id === siteId)} aria-describedby="change-prerequisites" className="ss-btn ss-btn-primary">
             <Play className="h-3.5 w-3.5" />
             {running ? 'Analysing…' : 'Analyse'}
           </button>
         </div>
-        <p className="mt-2.5 text-[11px] leading-relaxed text-[var(--faint)]">
+        <p id="change-prerequisites" className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">
+          {!canAnalyse && 'Your account has read-only analysis access. '}
+          {!studyAreas.length && 'Register a study area before running analysis. '}
           Requires processed shorelines for the site. With fewer than two usable observations the result records an
           abstention rather than a trend.
         </p>

@@ -24,7 +24,7 @@ const num = (v: number | null, d = 2) => (v === null || v === undefined ? '—' 
 export function ReliabilityPage({ selectedLocationId, onNotify }: ReliabilityPageProps) {
   const [assessments, setAssessments] = useState<ReliabilityItem[]>([]);
   const [warnings, setWarnings] = useState<any[]>([]);
-  const [decisions, setDecisions] = useState<any[]>([]);
+  const [decisions, setDecisions] = useState<ReliabilityItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
@@ -161,10 +161,10 @@ export function ReliabilityPage({ selectedLocationId, onNotify }: ReliabilityPag
             {decisions.map((d) => (
               <li key={d.id} className="px-4 py-2.5">
                 <p className="font-mono text-[10.5px] font-semibold text-[var(--text)]">
-                  {d.study_area_id} · {d.conclusion}
+                  {d.study_area_id ?? 'Site unavailable'} · {d.reliability_status || 'Status unavailable'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                  {d.data_sufficiency_status} · observations={d.n_observations}
+                  {d.explanation_codes?.join(', ') || 'No explanation codes recorded.'}
                 </p>
               </li>
             ))}
