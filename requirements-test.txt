@@ -1,0 +1,2 @@
+# Optional transport for Starlette TestClient used by backend_tests.
+httpx2==2.18.1
