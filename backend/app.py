@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import time
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.security.auth import get_current_user
+from backend.security.rate_limit import RateLimiter
 
 from backend.api.routes import (
     admin,
@@ -81,18 +81,13 @@ def create_app() -> FastAPI:
     )
 
     # Lightweight per-IP sliding window rate limiter
-    rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+    rate_limiter = RateLimiter(settings.rate_limit_per_minute)
 
     @app.middleware("http")
     async def request_logging_and_rate_limit(request: Request, call_next):
         client_ip = request.client.host if request.client else "unknown"
-        now = time.time()
-        bucket = rate_buckets[client_ip]
-        while bucket and now - bucket[0] > 60.0:
-            bucket.popleft()
-        if len(bucket) >= settings.rate_limit_per_minute and not request.url.path.startswith("/assets"):
+        if not request.url.path.startswith("/assets/") and not rate_limiter.allow(client_ip):
             return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Try again shortly."})
-        bucket.append(now)
 
         t0 = time.time()
         response = await call_next(request)
