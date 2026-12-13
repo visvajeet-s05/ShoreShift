@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   FileText,
@@ -19,16 +19,6 @@ import { api, getStoredToken, setStoredToken } from './api/client';
 import { NotificationStack, type ToastNotification } from './components/NotificationStack';
 import { LoginView } from './pages/LoginView';
 import { OperationalDashboardPage } from './pages/OperationalDashboardPage';
-import { InteractiveCoastalMapPage } from './pages/InteractiveCoastalMapPage';
-import { StudyAreaMgmtPage } from './pages/StudyAreaMgmtPage';
-import { SatelliteCataloguePage } from './pages/SatelliteCataloguePage';
-import { ProcessingCentrePage } from './pages/ProcessingCentrePage';
-import { ShorelineAnalysisPage } from './pages/ShorelineAnalysisPage';
-import { ComparisonPage } from './pages/ComparisonPage';
-import { ReliabilityPage } from './pages/ReliabilityPage';
-import { ChangePage } from './pages/ChangePage';
-import { ExportsPage } from './pages/ExportsPage';
-import { AdminPage } from './pages/AdminPage';
 import type {
   ArchiveSummary,
   AuthUser,
@@ -37,7 +27,36 @@ import type {
   StudyAreaItem,
 } from './types/shoreshift';
 
+const InteractiveCoastalMapPage = lazy(() => import('./pages/InteractiveCoastalMapPage').then((page) => ({ default: page.InteractiveCoastalMapPage })));
+const StudyAreaMgmtPage = lazy(() => import('./pages/StudyAreaMgmtPage').then((page) => ({ default: page.StudyAreaMgmtPage })));
+const SatelliteCataloguePage = lazy(() => import('./pages/SatelliteCataloguePage').then((page) => ({ default: page.SatelliteCataloguePage })));
+const ProcessingCentrePage = lazy(() => import('./pages/ProcessingCentrePage').then((page) => ({ default: page.ProcessingCentrePage })));
+const ShorelineAnalysisPage = lazy(() => import('./pages/ShorelineAnalysisPage').then((page) => ({ default: page.ShorelineAnalysisPage })));
+const ComparisonPage = lazy(() => import('./pages/ComparisonPage').then((page) => ({ default: page.ComparisonPage })));
+const ReliabilityPage = lazy(() => import('./pages/ReliabilityPage').then((page) => ({ default: page.ReliabilityPage })));
+const ChangePage = lazy(() => import('./pages/ChangePage').then((page) => ({ default: page.ChangePage })));
+const ExportsPage = lazy(() => import('./pages/ExportsPage').then((page) => ({ default: page.ExportsPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((page) => ({ default: page.AdminPage })));
+
 type NavItem = { id: NavSectionId; label: string; icon: typeof LayoutDashboard };
+
+class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="ss-card space-y-3 p-4">
+        <p>This page could not be loaded. Reload the application to try again.</p>
+        <button className="ss-btn ss-btn-secondary" type="button" onClick={() => window.location.reload()}>Reload application</button>
+      </div>
+    );
+  }
+}
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
@@ -98,12 +117,31 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<NavSectionId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const openNav = useRef<HTMLButtonElement>(null);
+  const closeNav = useRef<HTMLButtonElement>(null);
   const [selectedLocationId, setSelectedLocationId] = useState<string>('all');
   const [studyAreas, setStudyAreas] = useState<StudyAreaItem[]>([]);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [archive, setArchive] = useState<ArchiveSummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [notifications, setNotifications] = useState<ToastNotification[]>([]);
+  const dashboardRequest = useRef(0);
+  const referenceRequest = useRef(0);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileMenuOpen(false);
+    openNav.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    closeNav.current?.focus();
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeMobileMenu();
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [mobileMenuOpen, closeMobileMenu]);
 
   const notify = useCallback((n: Omit<ToastNotification, 'id'>) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -124,12 +162,16 @@ export default function App() {
       // A failed logout must still clear the local session.
     }
     setStoredToken(null);
+    dashboardRequest.current++;
+    referenceRequest.current++;
+    setRefreshing(false);
     setUser(null);
     setDashboard(null);
     setArchive(null);
     setStudyAreas([]);
     setSelectedLocationId('all');
     setActiveTab('dashboard');
+    setMobileMenuOpen(false);
   }, []);
 
   // Validate any stored session once on boot.
@@ -159,41 +201,51 @@ export default function App() {
   useEffect(() => {
     const handler = () => {
       setStoredToken(null);
+      dashboardRequest.current++;
+      referenceRequest.current++;
+      setRefreshing(false);
       setUser(null);
+      setDashboard(null);
+      setArchive(null);
+      setStudyAreas([]);
     };
     window.addEventListener('shoreshift:unauthorized', handler);
     return () => window.removeEventListener('shoreshift:unauthorized', handler);
   }, []);
 
-  const loadCore = useCallback(
-    async (locationId: string) => {
-      if (!user) return;
-      setRefreshing(true);
-      const [areas, dash, arch] = await Promise.allSettled([
-        api.getStudyAreas(),
-        api.getDashboard(locationId),
-        api.getArchiveSummary(),
-      ]);
-      if (areas.status === 'fulfilled') setStudyAreas(areas.value.study_areas);
-      if (dash.status === 'fulfilled') setDashboard(dash.value);
-      if (arch.status === 'fulfilled') setArchive(arch.value);
-      const failures = [areas, dash, arch].filter((r) => r.status === 'rejected');
-      if (failures.length) {
-        const first = failures[0] as PromiseRejectedResult;
-        notify({
-          type: 'warning',
-          title: 'Partial data load',
-          message: first.reason?.message || 'Some operational data could not be loaded.',
-        });
+  const loadReference = useCallback(async () => {
+    const request = ++referenceRequest.current;
+    const [areas, arch] = await Promise.allSettled([api.getStudyAreas(), api.getArchiveSummary()]);
+    if (request !== referenceRequest.current) return;
+    if (areas.status === 'fulfilled') setStudyAreas(areas.value.study_areas);
+    if (arch.status === 'fulfilled') setArchive(arch.value);
+    if (areas.status === 'rejected' || arch.status === 'rejected') {
+      notify({ type: 'warning', title: 'Partial data load', message: 'Refresh to retry study-area or archive data.' });
+    }
+  }, [notify]);
+
+  const loadDashboard = useCallback(async (locationId: string) => {
+    const request = ++dashboardRequest.current;
+    setRefreshing(true);
+    try {
+      const value = await api.getDashboard(locationId);
+      if (request === dashboardRequest.current) setDashboard(value);
+    } catch {
+      if (request === dashboardRequest.current) {
+        notify({ type: 'warning', title: 'Dashboard unavailable', message: 'Refresh to try the dashboard again.' });
       }
-      setRefreshing(false);
-    },
-    [user, notify]
-  );
+    } finally {
+      if (request === dashboardRequest.current) setRefreshing(false);
+    }
+  }, [notify]);
 
   useEffect(() => {
-    if (user) loadCore(selectedLocationId);
-  }, [user, selectedLocationId, loadCore]);
+    if (user) void loadReference();
+  }, [user, loadReference]);
+
+  useEffect(() => {
+    if (user) void loadDashboard(selectedLocationId);
+  }, [user, selectedLocationId, loadDashboard]);
 
   const triggerDiscovery = useCallback(async () => {
     try {
@@ -204,15 +256,16 @@ export default function App() {
         title: 'Discovery cycle complete',
         message: `Checked ${count} study area(s) against the live STAC catalogues.`,
       });
-      await loadCore(selectedLocationId);
+      await loadDashboard(selectedLocationId);
     } catch (err: any) {
       notify({ type: 'error', title: 'Discovery failed', message: err.message });
     }
-  }, [loadCore, selectedLocationId, notify]);
+  }, [loadDashboard, selectedLocationId, notify]);
 
   const refreshAll = useCallback(() => {
-    loadCore(selectedLocationId);
-  }, [loadCore, selectedLocationId]);
+    void loadDashboard(selectedLocationId);
+    void loadReference();
+  }, [loadDashboard, loadReference, selectedLocationId]);
 
   const activeNav = useMemo(() => NAV_ITEMS.find((n) => n.id === activeTab), [activeTab]);
   const noNewObs = dashboard?.observation_status === 'NO NEW SUITABLE OBSERVATION AVAILABLE';
@@ -237,6 +290,9 @@ export default function App() {
     );
   }
 
+  const hasPermission = (permission: string) => Boolean(user.permissions?.includes('*') || user.permissions?.includes(permission));
+  const canDiscover = hasPermission('catalogue:search');
+
   return (
     <div className="flex min-h-screen bg-[var(--canvas)] text-[var(--text)]">
       <a
@@ -249,14 +305,14 @@ export default function App() {
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
+          onClick={closeMobileMenu}
           aria-hidden="true"
         />
       )}
 
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col bg-[#0a1724] text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          mobileMenuOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible'
         }`}
         style={{ boxShadow: 'inset -1px 0 0 rgba(255,255,255,0.06)' }}
       >
@@ -270,7 +326,8 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(false)}
+            ref={closeNav}
+            onClick={closeMobileMenu}
             className="rounded-md p-1 text-slate-400 transition hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Close navigation"
           >
@@ -278,7 +335,11 @@ export default function App() {
           </button>
         </div>
 
-        <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 pb-4">
+        <div className="mx-3 mb-3 rounded-lg border border-white/10 px-3 py-2 sm:hidden">
+          <p className="break-words text-sm font-semibold">{user.full_name || user.username}</p>
+          <p className="text-xs capitalize text-slate-300">{user.role}</p>
+        </div>
+        <nav id="primary-navigation" aria-label="Primary" className="flex-1 overflow-y-auto px-3 pb-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <p className="ss-nav-group">{group.label}</p>
@@ -293,7 +354,7 @@ export default function App() {
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         setActiveTab(item.id);
-                        setMobileMenuOpen(false);
+                        if (mobileMenuOpen) closeMobileMenu();
                       }}
                       className="ss-nav-item"
                     >
@@ -320,7 +381,7 @@ export default function App() {
           <p className="mt-2 text-[10.5px] leading-relaxed text-slate-400">
             Research archive{' '}
             <span className="font-mono text-slate-300">
-              {archive?.research_status || 'IMPLEMENTED_WITH_LIMITATIONS'}
+              {archive?.availability === 'unavailable' ? 'UNAVAILABLE' : archive?.research_status || 'IMPLEMENTED_WITH_LIMITATIONS'}
             </span>
           </p>
           <p className="mt-1 text-[10px] font-mono text-slate-500">EPSG:32644 · WGS84</p>
@@ -333,9 +394,12 @@ export default function App() {
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
+                ref={openNav}
                 onClick={() => setMobileMenuOpen(true)}
                 className="ss-icon-btn lg:hidden"
                 aria-label="Open navigation"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="primary-navigation"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -399,6 +463,8 @@ export default function App() {
         </header>
 
         <main id="main-content" className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          <PageErrorBoundary key={activeTab}>
+          <Suspense fallback={<p role="status" className="ss-card p-4 text-sm">Loading page…</p>}>
           <div key={activeTab} className="ss-enter">
             {activeTab === 'dashboard' && (
               <OperationalDashboardPage
@@ -407,7 +473,7 @@ export default function App() {
                 studyAreas={studyAreas}
                 selectedLocationId={selectedLocationId}
                 onNavigate={setActiveTab}
-                onTriggerDiscovery={triggerDiscovery}
+                onTriggerDiscovery={canDiscover ? triggerDiscovery : undefined}
                 onRefresh={refreshAll}
               />
             )}
@@ -420,6 +486,7 @@ export default function App() {
             )}
             {activeTab === 'study-areas' && (
               <StudyAreaMgmtPage
+                canEdit={hasPermission('study_areas:write')}
                 studyAreas={studyAreas}
                 selectedLocationId={selectedLocationId}
                 onSelectLocation={setSelectedLocationId}
@@ -429,30 +496,36 @@ export default function App() {
             )}
             {activeTab === 'catalogue' && (
               <SatelliteCataloguePage
+                canSearch={canDiscover}
+                canProcess={hasPermission('jobs:write')}
                 studyAreas={studyAreas}
                 selectedLocationId={selectedLocationId}
                 onNavigate={setActiveTab}
                 onNotify={notify}
               />
             )}
-            {activeTab === 'jobs' && <ProcessingCentrePage selectedLocationId={selectedLocationId} onNotify={notify} />}
+            {activeTab === 'jobs' && <ProcessingCentrePage selectedLocationId={selectedLocationId} onNotify={notify} canManageJobs={hasPermission('jobs:write')} />}
             {activeTab === 'shorelines' && (
               <ShorelineAnalysisPage archive={archive} selectedLocationId={selectedLocationId} />
             )}
             {activeTab === 'comparisons' && (
-              <ComparisonPage studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
+              <ComparisonPage canAnalyse={hasPermission('analysis:write')} studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
             )}
             {activeTab === 'reliability' && (
               <ReliabilityPage selectedLocationId={selectedLocationId} onNotify={notify} />
             )}
             {activeTab === 'changes' && (
-              <ChangePage studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
+              <ChangePage canAnalyse={hasPermission('analysis:write')} studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
             )}
             {activeTab === 'reports' && (
-              <ExportsPage studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
+              <ExportsPage canExport={hasPermission('exports:write')} studyAreas={studyAreas} selectedLocationId={selectedLocationId} onNotify={notify} />
             )}
-            {activeTab === 'admin' && <AdminPage onNotify={notify} />}
+            {activeTab === 'admin' && (
+              <AdminPage onNotify={notify} canManageAccounts={user.role === 'admin'} canDiscover={canDiscover} />
+            )}
           </div>
+          </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
 

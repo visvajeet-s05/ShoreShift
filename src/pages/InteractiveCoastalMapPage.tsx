@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Layers, MapPin, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { LeafletMap, type MapGeoJsonLayer, type MapMarker, type MapPolylineFeature } from '../components/LeafletMap';
@@ -70,148 +70,152 @@ export function InteractiveCoastalMapPage({
   const activeArea = studyAreas.find((s) => s.id === siteId) || studyAreas[0];
   const center: [number, number] = activeArea ? [activeArea.latitude, activeArea.longitude] : [13.21, 80.32];
 
-  const geoJsonLayers: MapGeoJsonLayer[] = [];
+  const geoJsonLayers = useMemo(() => {
+    const layers: MapGeoJsonLayer[] = [];
 
-  if (showAois) {
-    studyAreas
-      .filter((s) => s.boundary_geojson && (siteId === 'all' || s.id === siteId))
-      .forEach((s) => {
-        try {
-          geoJsonLayers.push({
-            id: `aoi-${s.id}`,
-            data: JSON.parse(s.boundary_geojson!),
-            color: '#0284c7',
-            weight: 2,
-            fillOpacity: 0.08,
-            label: `${s.id}: ${s.name} AOI`,
-            onFeatureClick: (feat) => setInspectedFeature({ layer: 'AOI Boundary', site: s.name, ...feat.properties }),
+    if (showAois) {
+      studyAreas
+        .filter((s) => s.boundary_geojson && (siteId === 'all' || s.id === siteId))
+        .forEach((s) => {
+          try {
+            layers.push({
+              id: `aoi-${s.id}`,
+              data: JSON.parse(s.boundary_geojson!),
+              color: '#0284c7',
+              weight: 2,
+              fillOpacity: 0.08,
+              label: `${s.id}: ${s.name} AOI`,
+              onFeatureClick: (feat) => setInspectedFeature({ layer: 'AOI Boundary', site: s.name, ...feat.properties }),
+            });
+          } catch {
+            // Skip a boundary that cannot be parsed; the rest of the map still renders.
+          }
+        });
+    }
+
+    if (showFootprints) {
+      scenes
+        .filter((sc) => sc.footprint_geojson)
+        .slice(0, 8)
+        .forEach((sc) => {
+          layers.push({
+            id: `fp-${sc.id}`,
+            data: {
+              type: 'Feature',
+              properties: { scene_id: sc.scene_id, sensor: sc.sensor, date: sc.acquisition_time },
+              geometry: sc.footprint_geojson,
+            },
+            color: '#64748b',
+            weight: 1,
+            dashArray: '4 4',
+            fillOpacity: 0.03,
+            label: `Footprint: ${sc.scene_id} (${sc.sensor})`,
+            onFeatureClick: (feat) => setInspectedFeature({ layer: 'Satellite Footprint', ...feat.properties }),
           });
-        } catch {
-          // Skip a boundary that cannot be parsed; the rest of the map still renders.
-        }
-      });
-  }
-
-  if (showFootprints) {
-    scenes
-      .filter((sc) => sc.footprint_geojson)
-      .slice(0, 8)
-      .forEach((sc) => {
-        geoJsonLayers.push({
-          id: `fp-${sc.id}`,
-          data: {
-            type: 'Feature',
-            properties: { scene_id: sc.scene_id, sensor: sc.sensor, date: sc.acquisition_time },
-            geometry: sc.footprint_geojson,
-          },
-          color: '#64748b',
-          weight: 1,
-          dashArray: '4 4',
-          fillOpacity: 0.03,
-          label: `Footprint: ${sc.scene_id} (${sc.sensor})`,
-          onFeatureClick: (feat) => setInspectedFeature({ layer: 'Satellite Footprint', ...feat.properties }),
         });
-      });
-  }
+    }
 
-  if (showBaselines) {
-    if (baselinesData?.baseline?.geojson) {
-      geoJsonLayers.push({
-        id: `base-${siteId}`,
-        data: baselinesData.baseline.geojson,
-        color: baselinesData.baseline.fallback_used ? '#d97706' : '#0f172a',
-        weight: 3,
-        dashArray: baselinesData.baseline.fallback_used ? '6 4' : undefined,
-        label: `Baseline (${baselinesData.baseline.baseline_type})`,
-        onFeatureClick: (feat) =>
-          setInspectedFeature({ layer: 'Baseline', ...baselinesData.baseline, ...feat.properties }),
-      });
-    } else if (archiveAois) {
-      const baseFeats = (archiveAois.features || []).filter(
-        (f: any) => f.properties?.site_id === siteId && f.properties?.kind === 'transect_baseline'
-      );
-      if (baseFeats.length > 0) {
-        geoJsonLayers.push({
-          id: `arch-base-${siteId}`,
-          data: { type: 'FeatureCollection', features: baseFeats },
-          color: '#0f172a',
+    if (showBaselines) {
+      if (baselinesData?.baseline?.geojson) {
+        layers.push({
+          id: `base-${siteId}`,
+          data: baselinesData.baseline.geojson,
+          color: baselinesData.baseline.fallback_used ? '#d97706' : '#0f172a',
           weight: 3,
-          label: `${siteId} Path C Baseline`,
+          dashArray: baselinesData.baseline.fallback_used ? '6 4' : undefined,
+          label: `Baseline (${baselinesData.baseline.baseline_type})`,
+          onFeatureClick: (feat) =>
+            setInspectedFeature({ layer: 'Baseline', ...baselinesData.baseline, ...feat.properties }),
         });
+      } else if (archiveAois) {
+        const baseFeats = (archiveAois.features || []).filter(
+          (f: any) => f.properties?.site_id === siteId && f.properties?.kind === 'transect_baseline'
+        );
+        if (baseFeats.length > 0) {
+          layers.push({
+            id: `arch-base-${siteId}`,
+            data: { type: 'FeatureCollection', features: baseFeats },
+            color: '#0f172a',
+            weight: 3,
+            label: `${siteId} Path C Baseline`,
+          });
+        }
       }
     }
-  }
 
-  if (showTransects && baselinesData?.transects_geojson?.features?.length) {
-    const changeMap: Record<number, any> = {};
-    if (archiveDetail?.change_rates) {
-      archiveDetail.change_rates.forEach((cr: any) => {
-        changeMap[Number(cr.transect_id)] = cr;
+    if (showTransects && baselinesData?.transects_geojson?.features?.length) {
+      const changeMap: Record<number, any> = {};
+      if (archiveDetail?.change_rates) {
+        archiveDetail.change_rates.forEach((cr: any) => {
+          changeMap[Number(cr.transect_id)] = cr;
+        });
+      }
+      baselinesData.transects_geojson.features.forEach((tf: any) => {
+        const tid = Number(tf.properties?.transect_id);
+        const cr = changeMap[tid];
+        let color = '#94a3b8';
+        if (cr?.decision === 'DETECTABLE_EROSION') color = '#dc2626';
+        else if (cr?.decision === 'DETECTABLE_ACCRETION') color = '#0d9488';
+        else if (cr?.decision === 'INCONCLUSIVE') color = '#d97706';
+        layers.push({
+          id: `tr-${siteId}-${tid}`,
+          data: tf,
+          color,
+          weight: 2,
+          label: `Transect #${tid}${cr ? ` · ${cr.decision} (${cr.lrr_m_per_yr ?? '—'} m/yr)` : ''}`,
+          onFeatureClick: () => setInspectedFeature({ layer: 'Transect', transect_id: tid, ...(cr || tf.properties) }),
+        });
       });
     }
-    baselinesData.transects_geojson.features.forEach((tf: any) => {
-      const tid = Number(tf.properties?.transect_id);
-      const cr = changeMap[tid];
-      let color = '#94a3b8';
-      if (cr?.decision === 'DETECTABLE_EROSION') color = '#dc2626';
-      else if (cr?.decision === 'DETECTABLE_ACCRETION') color = '#0d9488';
-      else if (cr?.decision === 'INCONCLUSIVE') color = '#d97706';
-      geoJsonLayers.push({
-        id: `tr-${siteId}-${tid}`,
-        data: tf,
-        color,
-        weight: 2,
-        label: `Transect #${tid}${cr ? ` · ${cr.decision} (${cr.lrr_m_per_yr || '—'} m/yr)` : ''}`,
-        onFeatureClick: () => setInspectedFeature({ layer: 'Transect', transect_id: tid, ...(cr || tf.properties) }),
+
+    const filterMatch = (sensor: string, dateStr: string) => {
+      if (sensorFilter !== 'all' && !sensor.toLowerCase().includes(sensorFilter)) return false;
+      if (dateFilter && !dateStr.startsWith(dateFilter)) return false;
+      return true;
+    };
+
+    if (showArchiveShorelines && archiveDetail?.shorelines) {
+      archiveDetail.shorelines.forEach((item: any, idx: number) => {
+        const props = item.geojson?.features?.[0]?.properties || {};
+        if (!filterMatch(props.sensor || '', props.date || '')) return;
+        layers.push({
+          id: `arch-shl-${idx}`,
+          data: item.geojson,
+          color: props.sensor === 'sentinel-2' ? '#06b6d4' : '#3b82f6',
+          weight: 2.5,
+          label: `Archive Shoreline: ${props.scene_id} (${props.date})`,
+          onFeatureClick: (f) => setInspectedFeature({ layer: 'Path C Archive Shoreline', ...f.properties }),
+        });
       });
-    });
-  }
+    }
 
-  const filterMatch = (sensor: string, dateStr: string) => {
-    if (sensorFilter !== 'all' && !sensor.toLowerCase().includes(sensorFilter)) return false;
-    if (dateFilter && !dateStr.startsWith(dateFilter)) return false;
-    return true;
-  };
-
-  if (showArchiveShorelines && archiveDetail?.shorelines) {
-    archiveDetail.shorelines.forEach((item: any, idx: number) => {
-      const props = item.geojson?.features?.[0]?.properties || {};
-      if (!filterMatch(props.sensor || '', props.date || '')) return;
-      geoJsonLayers.push({
-        id: `arch-shl-${idx}`,
-        data: item.geojson,
-        color: props.sensor === 'sentinel-2' ? '#06b6d4' : '#3b82f6',
-        weight: 2.5,
-        label: `Archive Shoreline: ${props.scene_id} (${props.date})`,
-        onFeatureClick: (f) => setInspectedFeature({ layer: 'Path C Archive Shoreline', ...f.properties }),
+    if (showOperationalShorelines) {
+      opShorelines.forEach((sh) => {
+        if (!sh.geojson || !filterMatch(sh.sensor, sh.acquisition_date)) return;
+        layers.push({
+          id: `op-shl-${sh.id}`,
+          data: sh.geojson,
+          color: '#10b981',
+          weight: 3,
+          label: `Operational Shoreline: ${sh.scene_id} (${sh.acquisition_date}) · ${sh.n_direct_crossings} direct / ${sh.n_bridged_positions} bridged`,
+          onFeatureClick: (f) =>
+            setInspectedFeature({
+              layer: 'Operational Extracted Shoreline',
+              id: sh.id,
+              direct_crossings: sh.n_direct_crossings,
+              bridged_positions: sh.n_bridged_positions,
+              pct_bridged: sh.pct_bridged,
+              ...f.properties,
+            }),
+        });
       });
-    });
-  }
+    }
 
-  if (showOperationalShorelines) {
-    opShorelines.forEach((sh) => {
-      if (!sh.geojson || !filterMatch(sh.sensor, sh.acquisition_date)) return;
-      geoJsonLayers.push({
-        id: `op-shl-${sh.id}`,
-        data: sh.geojson,
-        color: '#10b981',
-        weight: 3,
-        label: `Operational Shoreline: ${sh.scene_id} (${sh.acquisition_date}) · ${sh.n_direct_crossings} direct / ${sh.n_bridged_positions} bridged`,
-        onFeatureClick: (f) =>
-          setInspectedFeature({
-            layer: 'Operational Extracted Shoreline',
-            id: sh.id,
-            direct_crossings: sh.n_direct_crossings,
-            bridged_positions: sh.n_bridged_positions,
-            pct_bridged: sh.pct_bridged,
-            ...f.properties,
-          }),
-      });
-    });
-  }
+    return layers;
+  }, [studyAreas, siteId, showAois, showFootprints, scenes, showBaselines, baselinesData, archiveAois,
+    showTransects, archiveDetail, sensorFilter, dateFilter, showArchiveShorelines, showOperationalShorelines, opShorelines]);
 
-  const polylines: MapPolylineFeature[] = [];
-  const markers: MapMarker[] = studyAreas.map((s) => ({
+  const markers = useMemo<MapMarker[]>(() => studyAreas.map((s) => ({
     id: s.id,
     name: `${s.id} · ${s.name}`,
     lat: s.latitude,
@@ -219,7 +223,7 @@ export function InteractiveCoastalMapPage({
     subtitle: s.environment_type,
     selected: s.id === siteId,
     confirmed: Boolean(s.suitability_confirmed),
-  }));
+  })), [studyAreas, siteId]);
 
   const layerState: Record<string, [boolean, (v: boolean) => void]> = {
     aois: [showAois, setShowAois],
@@ -292,10 +296,9 @@ export function InteractiveCoastalMapPage({
             <LeafletMap
               center={center}
               zoom={12}
-              heightClass="h-[600px]"
+              heightClass="h-[clamp(260px,50dvh,420px)] md:h-[520px] xl:h-[600px]"
               basemap={basemap}
               markers={markers}
-              polylines={polylines}
               geoJsonLayers={geoJsonLayers}
               onSelectMarker={(id) => {
                 setSiteId(id);

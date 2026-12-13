@@ -130,7 +130,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
             Operational accounts are issued by the platform administrator. All data routes require a bearer token.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" aria-busy={loading}>
             {error && (
               <div
                 role="alert"
@@ -152,8 +152,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="ss-input h-10"
+                  className="ss-input h-10"
               />
             </div>
 
@@ -178,6 +177,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[9px] text-[var(--faint)] transition hover:text-[var(--ink)]"
+                  aria-controls="password"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

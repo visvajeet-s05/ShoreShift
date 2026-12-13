@@ -23,7 +23,7 @@ interface OperationalDashboardPageProps {
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onNavigate: (tab: NavSectionId) => void;
-  onTriggerDiscovery: () => void;
+  onTriggerDiscovery?: () => void;
   onRefresh: () => void;
 }
 
@@ -114,10 +114,10 @@ export function OperationalDashboardPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onTriggerDiscovery} className="ss-btn ss-btn-primary">
+          {onTriggerDiscovery && <button type="button" onClick={onTriggerDiscovery} className="ss-btn ss-btn-primary">
             <Play className="h-3.5 w-3.5" />
             Discover new scenes
-          </button>
+          </button>}
           <button type="button" onClick={onRefresh} className="ss-btn ss-btn-secondary">
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -293,7 +293,19 @@ export function OperationalDashboardPage({
             </span>
           </div>
 
-          {archive ? (
+          {archive && archive.availability !== 'available' && (
+            <div role="status" className="ss-inset mt-3 px-4 py-3 text-sm">
+              <p className="font-semibold">
+                {archive.availability === 'unavailable' ? 'Path C research archive unavailable'
+                  : archive.availability === 'invalid' ? 'Some Path C files could not be read'
+                    : 'Path C archive partially available'}
+              </p>
+              <p className="mt-1 text-[var(--muted)]">
+                Historical results are shown only where the corresponding archive files are readable.
+              </p>
+            </div>
+          )}
+          {archive && archive.availability !== 'unavailable' ? (
             <>
               <div className="mt-3 grid grid-cols-3 gap-2.5">
                 {[
@@ -301,13 +313,14 @@ export function OperationalDashboardPage({
                   { label: 'Successful pairs', value: archive.totals.successful_comparisons, tone: 'text-[var(--sea-dark)]' },
                   {
                     label: 'Skipped / thin',
-                    value: (archive.totals.skipped_cloudy || 0) + (archive.totals.too_few_common_transects || 0),
+                    value: archive.totals.skipped_cloudy === null || archive.totals.too_few_common_transects === null
+                      ? null : archive.totals.skipped_cloudy + archive.totals.too_few_common_transects,
                     tone: 'text-[var(--warn)]',
                   },
                 ].map((s) => (
                   <div key={s.label} className="ss-inset px-3 py-2.5">
                     <p className="text-[10px] uppercase tracking-[0.06em] text-[var(--faint)]">{s.label}</p>
-                    <p className={`mt-0.5 font-mono text-[18px] font-semibold leading-none ${s.tone}`}>{s.value}</p>
+                    <p className={`mt-0.5 font-mono text-[18px] font-semibold leading-none ${s.tone}`}>{s.value ?? '—'}</p>
                   </div>
                 ))}
               </div>
@@ -332,10 +345,10 @@ export function OperationalDashboardPage({
                         </td>
                         <td className="font-mono text-[11px]">{s.baseline_stage}</td>
                         <td className="num">
-                          {s.pairs_ok}/{s.pairs_attempted}
+                          {s.pairs_ok ?? '—'}/{s.pairs_attempted ?? '—'}
                         </td>
-                        <td className="num">{s.pooled_median_abs_m} m</td>
-                        <td className="num">{s.transects_bridged}</td>
+                        <td className="num">{s.pooled_median_abs_m == null ? '—' : `${s.pooled_median_abs_m} m`}</td>
+                        <td className="num">{s.transects_bridged ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -343,12 +356,12 @@ export function OperationalDashboardPage({
               </div>
 
               <p className="mt-2.5 text-[10.5px] leading-relaxed text-[var(--faint)]">
-                {archive.totals.manifest_entries} manifest entries · validation {archive.validation_report.n_pass} PASS /{' '}
-                {archive.validation_report.n_fail} FAIL / {archive.validation_report.n_warn} WARN. Inter-sensor
+                {archive.totals.manifest_entries ?? '—'} manifest entries · validation {archive.validation_report.n_pass ?? '—'} PASS /{' '}
+                {archive.validation_report.n_fail ?? '—'} FAIL / {archive.validation_report.n_warn ?? '—'} WARN. Inter-sensor
                 consistency only — not absolute accuracy.
               </p>
             </>
-          ) : (
+          ) : !archive && (
             <div className="mt-3 space-y-2">
               <div className="ss-skeleton h-16 w-full" />
               <div className="ss-skeleton h-24 w-full" />

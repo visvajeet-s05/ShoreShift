@@ -77,6 +77,8 @@ export const api = {
     }),
 
   // Dashboard & Archive
+  getRuntimeHealth: () =>
+    requestJson<{ workers: { running: boolean; mode: string }; scheduler: { running: boolean } }>('/health'),
   getDashboard: (studyAreaId?: string) =>
     requestJson<DashboardData>(
       studyAreaId && studyAreaId !== 'all'
@@ -228,7 +230,7 @@ export const api = {
         : '/api/v1/reliability/warnings'
     ),
   getInsufficientEvidence: (studyAreaId?: string) =>
-    requestJson<{ decisions: any[] }>(
+    requestJson<{ decisions: ReliabilityItem[] }>(
       studyAreaId && studyAreaId !== 'all'
         ? `/api/v1/reliability/insufficient-evidence?study_area_id=${encodeURIComponent(studyAreaId)}`
         : '/api/v1/reliability/insufficient-evidence'

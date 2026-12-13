@@ -5,6 +5,7 @@ import type { ToastNotification } from '../components/NotificationStack';
 import type { JobItem, JobStageItem } from '../types/shoreshift';
 
 interface ProcessingCentrePageProps {
+  canManageJobs: boolean;
   selectedLocationId: string;
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
 }
@@ -24,23 +25,30 @@ function stageTone(status: string) {
   return { chip: 'ss-chip', Icon: CircleDashed, icon: 'text-[var(--faint)]' };
 }
 
-export function ProcessingCentrePage({ selectedLocationId, onNotify }: ProcessingCentrePageProps) {
+export function ProcessingCentrePage({ canManageJobs, selectedLocationId, onNotify }: ProcessingCentrePageProps) {
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [stages, setStages] = useState<JobStageItem[]>([]);
   const [selectedJob, setSelectedJob] = useState<JobItem | null>(null);
+  const [runtime, setRuntime] = useState<Awaited<ReturnType<typeof api.getRuntimeHealth>> | null>(null);
+  const [queueUnavailable, setQueueUnavailable] = useState(false);
 
   const loadJobs = async () => {
     try {
       const res = await api.getJobs(selectedLocationId);
       setJobs(res.jobs);
-      if (!selectedJobId && res.jobs.length > 0) {
-        setSelectedJobId(res.jobs[0].id);
-      }
+      setQueueUnavailable(false);
+      setSelectedJobId((previous) =>
+        res.jobs.some((job) => job.id === previous) ? previous : res.jobs[0]?.id ?? null,
+      );
     } catch {
-      // Ignore transient polling failures; the console keeps the last known queue.
+      setQueueUnavailable(true);
     }
   };
+
+  useEffect(() => {
+    api.getRuntimeHealth().then(setRuntime).catch(() => setRuntime(null));
+  }, []);
 
   useEffect(() => {
     loadJobs();
@@ -49,14 +57,21 @@ export function ProcessingCentrePage({ selectedLocationId, onNotify }: Processin
   }, [selectedLocationId]);
 
   useEffect(() => {
-    if (!selectedJobId) return;
+    if (!selectedJobId) {
+      setSelectedJob(null);
+      setStages([]);
+      return;
+    }
+    let current = true;
     api
       .getJobDetail(selectedJobId)
       .then((res) => {
+        if (!current) return;
         setSelectedJob(res.job);
         setStages(res.stages);
       })
       .catch(() => {});
+    return () => { current = false; };
   }, [selectedJobId, jobs]);
 
   const handleRetry = async (id: string) => {
@@ -97,6 +112,15 @@ export function ProcessingCentrePage({ selectedLocationId, onNotify }: Processin
           Refresh queue
         </button>
       </div>
+
+      <p role="status" className="ss-inset p-3 text-sm text-[var(--muted)]">
+        {runtime
+          ? `Scheduler ${runtime.scheduler.running ? 'running' : 'stopped'} · Worker ${runtime.workers.running ? 'running' : 'stopped'}.`
+          : 'Scheduler and worker status is unavailable.'}
+        {runtime && !runtime.workers.running && runtime.workers.mode === 'persistent-db-worker-pool' && ' Embedded processing is paused.'}
+      </p>
+      {queueUnavailable && <p role="alert" className="text-sm text-[var(--danger)]">Unable to refresh the queue. Showing the last available result.</p>}
+      {!canManageJobs && <p className="text-sm text-[var(--muted)]">Your account can view jobs. Retry and cancellation require processing permission.</p>}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <section className="ss-card p-4 xl:col-span-7">
@@ -160,6 +184,7 @@ export function ProcessingCentrePage({ selectedLocationId, onNotify }: Processin
                             <button
                               type="button"
                               onClick={() => handleRetry(j.id)}
+                              disabled={!canManageJobs}
                               title="Retry job"
                               className="ss-icon-btn !h-7 !w-7"
                             >
@@ -170,6 +195,7 @@ export function ProcessingCentrePage({ selectedLocationId, onNotify }: Processin
                             <button
                               type="button"
                               onClick={() => handleCancel(j.id)}
+                              disabled={!canManageJobs}
                               title="Cancel job"
                               className="ss-icon-btn !h-7 !w-7"
                             >

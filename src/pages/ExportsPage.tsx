@@ -5,6 +5,7 @@ import type { StudyAreaItem } from '../types/shoreshift';
 import type { ToastNotification } from '../components/NotificationStack';
 
 interface ExportsPageProps {
+  canExport: boolean;
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
@@ -28,7 +29,7 @@ const fmtBytes = (n: number | null | undefined) =>
       ? `${(n / 1024 / 1024).toFixed(1)} MB`
       : `${(n / 1024).toFixed(1)} KB`;
 
-export function ExportsPage({ studyAreas, selectedLocationId, onNotify }: ExportsPageProps) {
+export function ExportsPage({ canExport, studyAreas, selectedLocationId, onNotify }: ExportsPageProps) {
   const [exports, setExports] = useState<any[]>([]);
   const [artifacts, setArtifacts] = useState<any[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export function ExportsPage({ studyAreas, selectedLocationId, onNotify }: Export
           </button>
         </div>
       </div>
+      {!canExport && <p role="status" className="ss-inset p-3 text-sm">Your account can download existing exports. Generating files requires export permission.</p>}
 
       <section>
         <div className="mb-2.5 flex items-center justify-between">
@@ -124,13 +126,18 @@ export function ExportsPage({ studyAreas, selectedLocationId, onNotify }: Export
             checksum verified
           </span>
         </div>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Exports include the records available for the selected scope. Shoreline and transect files draw from
+          extractions, comparison and change CSVs draw from their respective analyses, and Processing JSON draws
+          from jobs. Quality and site reports summarize records available at generation time.
+        </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {FORMATS.map((f) => (
             <button
               key={f.id}
               type="button"
               onClick={() => generate(f.id)}
-              disabled={busy === f.id}
+              disabled={!canExport || busy !== null}
               className="ss-card-interactive group p-3.5 text-left disabled:cursor-wait disabled:opacity-60"
             >
               <div className="flex items-start justify-between gap-2">

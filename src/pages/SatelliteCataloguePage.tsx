@@ -5,19 +5,21 @@ import type { ToastNotification } from '../components/NotificationStack';
 import type { NavSectionId, SceneItem, StudyAreaItem } from '../types/shoreshift';
 
 interface SatelliteCataloguePageProps {
+  canSearch: boolean;
+  canProcess: boolean;
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onNavigate: (tab: NavSectionId) => void;
   onNotify: (n: Omit<ToastNotification, 'id'>) => void;
 }
 
-export function SatelliteCataloguePage({
+export function SatelliteCataloguePage({ canSearch, canProcess,
   studyAreas,
   selectedLocationId,
   onNavigate,
   onNotify,
 }: SatelliteCataloguePageProps) {
-  const [siteId, setSiteId] = useState(selectedLocationId === 'all' ? 'S1' : selectedLocationId);
+  const [siteId, setSiteId] = useState(selectedLocationId === 'all' ? '' : selectedLocationId);
   const [startDate, setStartDate] = useState('2025-10-01');
   const [endDate, setEndDate] = useState('2025-12-31');
   const [maxCloud, setMaxCloud] = useState('30');
@@ -25,6 +27,12 @@ export function SatelliteCataloguePage({
   const [sensorL8, setSensorL8] = useState(true);
   const [sensorL9, setSensorL9] = useState(true);
   const [searching, setSearching] = useState(false);
+  const searchSite = studyAreas.find((area) => area.id === siteId)?.id ?? studyAreas[0]?.id ?? '';
+  const searchIssue = !canSearch ? 'Your account can browse scenes. Live search requires discovery permission.'
+    : !searchSite ? 'Register a study area before searching live catalogues.'
+    : !startDate || !endDate || startDate > endDate ? 'Choose a valid date range.'
+    : !sensorS2 && !sensorL8 && !sensorL9 ? 'Select at least one sensor.'
+    : '';
 
   const [scenes, setScenes] = useState<SceneItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -56,6 +64,7 @@ export function SatelliteCataloguePage({
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
+    if (searchIssue || searching) return;
     const sensors: string[] = [];
     if (sensorS2) sensors.push('sentinel-2');
     if (sensorL8) sensors.push('landsat-8');
@@ -63,7 +72,7 @@ export function SatelliteCataloguePage({
     setSearching(true);
     try {
       const res = await api.searchCatalogue({
-        study_area_id: siteId,
+        study_area_id: searchSite,
         start_date: startDate,
         end_date: endDate,
         sensors,
@@ -162,7 +171,8 @@ export function SatelliteCataloguePage({
             <label htmlFor="stac-site" className="ss-label">
               Study area
             </label>
-            <select id="stac-site" value={siteId} onChange={(e) => setSiteId(e.target.value)} className="ss-select">
+            <select id="stac-site" value={searchSite} disabled={!studyAreas.length} onChange={(e) => setSiteId(e.target.value)} className="ss-select">
+              {!studyAreas.length && <option value="">No study areas</option>}
               {studyAreas.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.id} · {s.name}
@@ -212,13 +222,14 @@ export function SatelliteCataloguePage({
             </div>
           </div>
           <div className="flex items-end">
-            <button type="submit" disabled={searching} className="ss-btn ss-btn-primary h-9 w-full">
+            <button type="submit" disabled={searching || !!searchIssue} aria-describedby={searchIssue ? "stac-search-prerequisite" : undefined} className="ss-btn ss-btn-primary h-9 w-full">
               <Search className="h-3.5 w-3.5" />
               {searching ? 'Querying STAC…' : 'Search live STAC'}
             </button>
           </div>
         </div>
 
+        {searchIssue && <p id="stac-search-prerequisite" className="mt-3 text-xs text-[var(--muted)]">{searchIssue}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
           <span className="mr-1 inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">
             <CalendarRange className="h-3.5 w-3.5" />
@@ -318,6 +329,7 @@ export function SatelliteCataloguePage({
                         <button
                           type="button"
                           onClick={() => handleVerifyAssets(sc.id)}
+                          disabled={!canSearch}
                           title="Check COG availability"
                           className="ss-icon-btn !h-7 !w-7"
                         >
@@ -327,6 +339,7 @@ export function SatelliteCataloguePage({
                           <button
                             type="button"
                             onClick={() => handleProcessScene(sc)}
+                            disabled={!canProcess}
                             className="ss-btn ss-btn-primary ss-btn-sm !h-7"
                           >
                             {sc.processing_status === 'PROCESSED' ? (

@@ -59,6 +59,35 @@ def test_me_returns_authenticated_identity(client, admin_headers):
     assert me.json()["role"] == "admin"
 
 
+def test_login_rolls_back_failed_timestamp_write(client, monkeypatch, caplog):
+    from sqlalchemy.orm import Session
+    from backend.api.routes import auth
+
+    original_commit = Session.commit
+    original_rollback = Session.rollback
+    rolled_back = []
+
+    def commit(session):
+        if any(isinstance(row, auth.User) for row in session.dirty):
+            raise RuntimeError("private database detail")
+        return original_commit(session)
+
+    def rollback(session):
+        rolled_back.append(session)
+        return original_rollback(session)
+
+    monkeypatch.setattr(Session, "commit", commit)
+    monkeypatch.setattr(Session, "rollback", rollback)
+    response = client.post("/api/v1/auth/login", json={"username": "admin", "password": "TestAdmin!2026"})
+    assert response.status_code == 200
+    token = response.json()["access_token"]
+    assert rolled_back
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).json()["role"] == "admin"
+    assert "Could not persist last_login_at" in caplog.text
+    assert "private database detail" not in caplog.text
+    assert token not in caplog.text
+
+
 def test_invalid_token_is_rejected(client):
     res = client.get("/api/v1/dashboard", headers={"Authorization": "Bearer not-a-real-token"})
     assert res.status_code == 401

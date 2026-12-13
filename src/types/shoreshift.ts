@@ -296,10 +296,20 @@ export interface DashboardData {
 
 export interface ArchiveSummary {
   environment: string;
+  availability: 'unavailable' | 'partial' | 'available' | 'invalid';
+  summary_files: Record<string, 'missing' | 'readable' | 'invalid'>;
   research_status: string;
   title: string;
   limitations: string[];
-  totals: Record<string, any>;
+  totals: {
+    sites: number | null;
+    candidate_pairs: number | null;
+    successful_comparisons: number | null;
+    skipped_cloudy: number | null;
+    too_few_common_transects: number | null;
+    manifest_entries: number | null;
+    manifest_generated_utc: string | null;
+  };
   validation_report: Record<string, any>;
   sites: any[];
   pairs: any[];

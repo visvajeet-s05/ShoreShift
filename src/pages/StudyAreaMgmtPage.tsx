@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CheckCircle2, MapPin, PenTool, Plus, Save, Upload } from 'lucide-react';
 import { api } from '../api/client';
 import { LeafletMap } from '../components/LeafletMap';
@@ -6,6 +6,7 @@ import type { ToastNotification } from '../components/NotificationStack';
 import type { StudyAreaItem } from '../types/shoreshift';
 
 interface StudyAreaMgmtPageProps {
+  canEdit: boolean;
   studyAreas: StudyAreaItem[];
   selectedLocationId: string;
   onSelectLocation: (id: string) => void;
@@ -39,7 +40,7 @@ function Toggle({
   );
 }
 
-export function StudyAreaMgmtPage({
+export function StudyAreaMgmtPage({ canEdit,
   studyAreas,
   selectedLocationId,
   onSelectLocation,
@@ -172,7 +173,7 @@ export function StudyAreaMgmtPage({
     }
   };
 
-  const geoJsonLayers = studyAreas
+  const geoJsonLayers = useMemo(() => studyAreas
     .filter((a) => a.boundary_geojson)
     .map((a) => {
       try {
@@ -186,7 +187,7 @@ export function StudyAreaMgmtPage({
         return null;
       }
     })
-    .filter(Boolean) as any[];
+    .filter((layer) => layer !== null), [studyAreas, selected?.id]);
 
   const field = (label: string, value: string, set: (v: string) => void, step?: string) => (
     <label className="block">
@@ -273,6 +274,7 @@ export function StudyAreaMgmtPage({
                 </p>
               )}
 
+              <fieldset disabled={!canEdit}>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Toggle checked={monEnabled} onChange={setMonEnabled} label="Monitoring active" hint="scheduler includes this AOI" />
                 <Toggle checked={autoProcess} onChange={setAutoProcess} label="Auto-process new" hint="queue eligible new scenes" />
@@ -294,7 +296,7 @@ export function StudyAreaMgmtPage({
                   <input
                     type="file"
                     accept=".geojson,.json,.gpkg"
-                    className="hidden"
+                    className="sr-only"
                     onChange={(e) => handleUpload(e.target.files?.[0] || null)}
                   />
                 </label>
@@ -303,10 +305,13 @@ export function StudyAreaMgmtPage({
                   {saving ? 'Saving…' : 'Save monitoring config'}
                 </button>
               </div>
+              </fieldset>
             </section>
           )}
 
-          <form onSubmit={handleCreate} className="ss-card p-4">
+          {!studyAreas.length && <p role="status" className="ss-inset p-3 text-sm">The Path C sites (S1–S4) will appear after the original archive and study-area records are restored.</p>}
+          {!canEdit && <p role="status" className="ss-inset p-3 text-sm">Your account has read-only access to study areas.</p>}
+          {canEdit && <form onSubmit={handleCreate} className="ss-card p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="ss-section-title">Create coastal AOI</h3>
               <button
@@ -321,6 +326,7 @@ export function StudyAreaMgmtPage({
                 {drawMode ? `Drawing (${drawnVertices.length} pts)` : 'Draw on map'}
               </button>
             </div>
+            {drawMode && <p role="status" className="mb-3 text-xs text-[var(--muted)]">Select at least three points on the map to create a boundary.</p>}
             <div className="grid grid-cols-2 gap-2.5">
               <div className="col-span-2">
                 <label htmlFor="aoi-name" className="ss-label">
@@ -354,7 +360,7 @@ export function StudyAreaMgmtPage({
                 </label>
                 <input
                   id="aoi-lat"
-                  type="number"
+                  type="number" min={-90} max={90} required
                   step="0.0001"
                   value={newLat}
                   onChange={(e) => setNewLat(e.target.value)}
@@ -367,7 +373,7 @@ export function StudyAreaMgmtPage({
                 </label>
                 <input
                   id="aoi-lon"
-                  type="number"
+                  type="number" min={-180} max={180} required
                   step="0.0001"
                   value={newLon}
                   onChange={(e) => setNewLon(e.target.value)}
@@ -379,7 +385,7 @@ export function StudyAreaMgmtPage({
               <Plus className="h-3.5 w-3.5" />
               {creating ? 'Registering…' : drawnVertices.length >= 3 ? 'Save drawn polygon AOI' : 'Create study area'}
             </button>
-          </form>
+          </form>}
         </div>
 
         <div className="xl:col-span-7">

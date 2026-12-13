@@ -1,6 +1,9 @@
 """Authentication & session endpoints."""
 from __future__ import annotations
 
+import json
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -19,6 +22,7 @@ from backend.security.auth import (
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+logger = logging.getLogger("shoreshift.auth")
 
 
 class LoginRequest(BaseModel):
@@ -49,32 +53,38 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
     role = db.query(Role).filter(Role.id == user.role_id).first()
     role_name = role.name if role else "viewer"
+    try:
+        permissions = sorted(json.loads(role.permissions_json or "[]")) if role else []
+    except (TypeError, ValueError):
+        permissions = []
     token, expires_at = create_access_token(user, role_name)
     user_id = user.id
+    user_payload = {
+        "id": user_id,
+        "username": user.username,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": role_name,
+        "permissions": permissions,
+    }
     user.last_login_at = utc_now_iso()
     try:
         db.commit()
-    except Exception as exc:  # last-login timestamp is not worth failing a login
-        logger.warning("Could not persist last_login_at: %s", exc)
+    except Exception:  # last-login timestamp is not worth failing a login
         db.rollback()
+        logger.warning("Could not persist last_login_at")
     record_audit_event_isolated(
         action="AUTH_LOGIN",
         resource_type="user",
         resource_id=user_id,
-        username=user.username,
+        username=user_payload["username"],
         ip_address=request.client.host if request.client else None,
     )
     return {
         "access_token": token,
         "token_type": "bearer",
         "expires_at": expires_at,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "full_name": user.full_name,
-            "role": role_name,
-        },
+        "user": user_payload,
     }
 
 

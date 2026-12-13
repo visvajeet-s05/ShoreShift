@@ -5,6 +5,7 @@ import json
 import secrets
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -409,8 +410,11 @@ async def upload_boundary(
     if ext not in (".geojson", ".json", ".gpkg"):
         raise HTTPException(status_code=400, detail="Upload .geojson, .json, or .gpkg file for AOI boundary.")
 
-    raw = await file.read()
-    if len(raw) > 25 * 1024 * 1024:
+    max_bytes = 25 * 1024 * 1024
+    if file.size is not None and file.size > max_bytes:
+        raise HTTPException(status_code=400, detail="Boundary file exceeds 25 MB limit.")
+    raw = await file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
         raise HTTPException(status_code=400, detail="Boundary file exceeds 25 MB limit.")
 
     if ext in (".geojson", ".json"):
@@ -426,15 +430,15 @@ async def upload_boundary(
             tf.write(raw)
             tmp_path = Path(tf.name)
         try:
-            conn = sqlite3.connect(tmp_path)
-            tbl_row = conn.execute(
-                "SELECT table_name, column_name FROM gpkg_geometry_columns LIMIT 1"
-            ).fetchone()
-            if not tbl_row:
-                raise ValueError("GeoPackage contains no geometry tables.")
-            tname, gcol = tbl_row
-            row = conn.execute(f'SELECT "{gcol}" FROM "{tname}" LIMIT 1').fetchone()
-            conn.close()
+            with closing(sqlite3.connect(tmp_path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+                conn.execute("PRAGMA trusted_schema=OFF")
+                tbl_row = conn.execute(
+                    "SELECT table_name, column_name FROM gpkg_geometry_columns LIMIT 1"
+                ).fetchone()
+                if not tbl_row:
+                    raise ValueError("GeoPackage contains no geometry tables.")
+                tname, gcol = (name.replace('"', '""') for name in tbl_row)
+                row = conn.execute(f'SELECT "{gcol}" FROM "{tname}" LIMIT 1').fetchone()
             if not row or not row[0]:
                 raise ValueError("GeoPackage table has no geometry rows.")
             blob: bytes = row[0]

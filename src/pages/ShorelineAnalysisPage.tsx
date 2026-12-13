@@ -202,6 +202,13 @@ export function ShorelineAnalysisPage({ archive, selectedLocationId }: Shoreline
             </h3>
             <span className="ss-chip ss-chip-info">READ-ONLY</span>
           </div>
+          {archive.availability !== 'available' && (
+            <p role="status" className="px-4 py-3 text-sm text-[var(--muted)]">
+              {archive.sites.length ? 'The Path C archive is incomplete. Available provenance is shown below.'
+                : 'Path C crossing and baseline provenance is unavailable.'}
+            </p>
+          )}
+          {archive.sites.length > 0 && (
           <div className="ss-table-wrap !rounded-none !border-0">
             <table className="ss-table">
               <thead>
@@ -223,16 +230,17 @@ export function ShorelineAnalysisPage({ archive, selectedLocationId }: Shoreline
                       <span className="ml-1.5 text-[11.5px] text-[var(--muted)]">{s.site_name}</span>
                     </td>
                     <td className="font-mono text-[10.5px]">{s.baseline_stage}</td>
-                    <td className="num">{s.transect_observations}</td>
-                    <td className="num text-[var(--sea-dark)]">{s.transects_ok}</td>
-                    <td className="num text-[var(--warn)]">{s.transects_bridged}</td>
-                    <td className="num">{s.max_bridge_m} m</td>
-                    <td className="num text-[var(--muted)]">{s.transects_rejected}</td>
+                    <td className="num">{s.transect_observations ?? '—'}</td>
+                    <td className="num text-[var(--sea-dark)]">{s.transects_ok ?? '—'}</td>
+                    <td className="num text-[var(--warn)]">{s.transects_bridged ?? '—'}</td>
+                    <td className="num">{s.max_bridge_m == null ? '—' : `${s.max_bridge_m} m`}</td>
+                    <td className="num text-[var(--muted)]">{s.transects_rejected ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
     </div>

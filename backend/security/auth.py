@@ -168,8 +168,6 @@ def get_current_user(
 ) -> CurrentUserContext:
     token: str | None = creds.credentials if creds else None
     if not token:
-        token = request.query_params.get("token")
-    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Sign in to obtain a bearer token.",
@@ -196,7 +194,7 @@ def get_optional_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> CurrentUserContext | None:
-    if not creds and not request.query_params.get("token"):
+    if not creds:
         return None
     return get_current_user(request, creds, db)
 

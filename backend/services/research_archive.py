@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -25,17 +26,41 @@ LIMITATIONS = [
 ]
 
 
-def _read_csv(path: Path) -> list[dict[str, str]]:
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+@lru_cache(maxsize=32)
+def _parse_archive_file(path: Path, revision: tuple[int, int, int], columns: tuple[str, ...]) -> Any:
+    """Reuse parsed immutable inputs while their filesystem revision is unchanged."""
+    if not columns:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh, strict=True)
+        if not set(columns).issubset(reader.fieldnames or ()):
+            raise ValueError("Missing required CSV columns")
+        rows = list(reader)
+        if any(None in row or any(not row.get(col) for col in columns) for row in rows):
+            raise ValueError("Invalid CSV record")
+        return rows
 
 
-def _read_json(path: Path) -> Any:
-    if not path.exists():
-        return None
-    return json.loads(path.read_text(encoding="utf-8"))
+def _checked_file(path: Path, columns: tuple[str, ...] = (), list_key: str | None = None) -> tuple[Any, str]:
+    try:
+        stat = path.stat()
+        data = _parse_archive_file(path, (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size), columns)
+        if not columns and (
+            not isinstance(data, dict) or (list_key and not isinstance(data.get(list_key), list))
+        ):
+            raise ValueError("Unexpected JSON structure")
+        if list_key == "features" and data.get("type") != "FeatureCollection":
+            raise ValueError("Expected a GeoJSON feature collection")
+    except FileNotFoundError:
+        return None, "missing"
+    except (OSError, ValueError, csv.Error):
+        return None, "invalid"
+    return data, "readable"
+
+
+def _archive_csv(path: Path, *columns: str) -> list[dict[str, str]]:
+    rows, _ = _checked_file(path, columns)
+    return rows or []
 
 
 def _num(val: Any) -> float | int | None:
@@ -55,21 +80,30 @@ def get_archive_summary() -> dict[str, Any]:
     proc = settings.data_dir / "processed"
     logs = settings.data_dir / "logs"
 
-    four_site = _read_csv(res / "final_four_site_summary.csv")
-    site_val = _read_csv(res / "final_site_validation.csv")
-    pair_manifest = _read_csv(res / "final_pair_manifest.csv")
-    s1_fallback = _read_csv(res / "s1_fallback_validation.csv")
-    manifest = _read_json(res / "FINAL_SHORESHIFT_MANIFEST.json") or {}
+    files: dict[str, str] = {}
+
+    def required(path: Path, columns: tuple[str, ...] = (), list_key: str | None = None) -> Any:
+        data, files[path.relative_to(settings.data_dir).as_posix()] = _checked_file(path, columns, list_key)
+        return data
+
+    four_site = required(res / "final_four_site_summary.csv", ("site_id",))
+    site_val = required(res / "final_site_validation.csv", ("site_id",))
+    pair_manifest = required(res / "final_pair_manifest.csv", ("comparison_status",))
+    manifest = required(res / "FINAL_SHORESHIFT_MANIFEST.json", list_key="entries")
+    aoi = required(proc / "path_c_imagery_aoi.geojson", list_key="features")
+    s1_fallback, _ = _checked_file(res / "s1_fallback_validation.csv", ("site_id",))
 
     val_files = sorted(logs.glob("validation_*.json"), key=lambda p: p.stat().st_mtime)
-    latest_val = _read_json(val_files[-1]) if val_files else None
+    latest_val, _ = _checked_file(val_files[-1]) if val_files else (None, "missing")
 
     sites_out = []
-    for row in four_site:
+    for row in four_site or []:
         sid = row["site_id"]
-        sv = next((x for x in site_val if x["site_id"] == sid), {})
-        rel = _read_json(res / f"reliability_summary_{sid}.json") or {}
-        chg = _read_json(res / f"change_summary_{sid}.json") or {}
+        if sid not in SITES:
+            continue
+        sv = next((x for x in site_val or [] if x["site_id"] == sid), {})
+        rel, _ = _checked_file(res / f"reliability_summary_{sid}.json")
+        chg, _ = _checked_file(res / f"change_summary_{sid}.json")
         sites_out.append(
             {
                 "site_id": sid,
@@ -101,29 +135,36 @@ def get_archive_summary() -> dict[str, Any]:
                 "median_abs_ci_low_m": _num(row.get("median_abs_ci_low_m")),
                 "median_abs_ci_high_m": _num(row.get("median_abs_ci_high_m")),
                 "disagreement_floor_m": _num(row.get("disagreement_floor_m")),
-                "change_summary": chg,
-                "reliability_summary": rel,
+                "change_summary": chg or {},
+                "reliability_summary": rel or {},
             }
         )
 
-    total_attempted = len(pair_manifest)
-    total_ok = sum(1 for p in pair_manifest if p.get("comparison_status") == "COMPARISON_SUCCESS")
-    total_cloudy = sum(1 for p in pair_manifest if p.get("comparison_status") == "SKIPPED_CLOUDY_AOI")
-    total_too_few = sum(1 for p in pair_manifest if p.get("comparison_status") == "TOO_FEW_COMMON_TRANSECTS")
+    states = set(files.values())
+    availability = (
+        "invalid" if "invalid" in states else
+        "unavailable" if states == {"missing"} else
+        "available" if states == {"readable"} else "partial"
+    )
+
+    def pair_count(status: str) -> int | None:
+        return None if pair_manifest is None else sum(p["comparison_status"] == status for p in pair_manifest)
 
     return {
         "environment": "RESEARCH_ARCHIVE_IMMUTABLE",
         "research_status": RESEARCH_STATUS,
+        "availability": availability,
+        "summary_files": files,
         "title": "ShoreShift: An Inter-Sensor Consistency and Reliability-Aware Framework for Satellite-Derived Shoreline Change Assessment along the Tamil Nadu Coast",
         "limitations": LIMITATIONS,
         "totals": {
-            "sites": len(sites_out),
-            "candidate_pairs": total_attempted,
-            "successful_comparisons": total_ok,
-            "skipped_cloudy": total_cloudy,
-            "too_few_common_transects": total_too_few,
-            "manifest_entries": len(manifest.get("entries", [])),
-            "manifest_generated_utc": manifest.get("generated_utc"),
+            "sites": None if four_site is None else len(sites_out),
+            "candidate_pairs": None if pair_manifest is None else len(pair_manifest),
+            "successful_comparisons": pair_count("COMPARISON_SUCCESS"),
+            "skipped_cloudy": pair_count("SKIPPED_CLOUDY_AOI"),
+            "too_few_common_transects": pair_count("TOO_FEW_COMMON_TRANSECTS"),
+            "manifest_entries": None if manifest is None else len(manifest["entries"]),
+            "manifest_generated_utc": (manifest or {}).get("generated_utc"),
         },
         "validation_report": {
             "n_pass": latest_val.get("n_pass") if latest_val else None,
@@ -132,9 +173,9 @@ def get_archive_summary() -> dict[str, Any]:
             "run_timestamp_utc": latest_val.get("run_timestamp_utc") if latest_val else None,
         },
         "sites": sites_out,
-        "pairs": pair_manifest,
-        "s1_fallback_validation": s1_fallback,
-        "aoi_file_present": (proc / "path_c_imagery_aoi.geojson").exists(),
+        "pairs": pair_manifest or [],
+        "s1_fallback_validation": s1_fallback or [],
+        "aoi_file_present": aoi is not None,
     }
 
 
@@ -150,59 +191,63 @@ def get_archive_site_detail(site_id: str) -> dict[str, Any]:
     shoreline_files = sorted(pilot_dir.glob("shoreline_*.geojson"))
     shorelines = []
     for sf in shoreline_files:
-        gj = _read_json(sf)
+        gj, _ = _checked_file(sf)
         if gj:
             shorelines.append({"filename": sf.name, "geojson": gj})
 
-    transects_gj = _read_json(pilot_dir / "transects.geojson")
-    positions = _read_csv(pilot_dir / "shoreline_positions_all.csv")
+    transects_gj, _ = _checked_file(pilot_dir / "transects.geojson", list_key="features")
+    positions, positions_status = _checked_file(pilot_dir / "shoreline_positions_all.csv", ("quality",))
 
-    cross_metrics = _read_csv(res / f"cross_sensor_metrics_{sid}.csv")
-    method_sens = _read_csv(res / f"method_sensitivity_{sid}.csv")
-    change_rates = _read_csv(res / f"change_rates_{sid}.csv")
-    change_summary = _read_json(res / f"change_summary_{sid}.json")
-    rel_summary = _read_json(res / f"reliability_summary_{sid}.json")
-    rel_curve = _read_csv(res / f"reliability_coverage_risk_{sid}.csv")
+    cross_metrics = _archive_csv(res / f"cross_sensor_metrics_{sid}.csv", "status")
+    method_sens = _archive_csv(res / f"method_sensitivity_{sid}.csv", "scene_id")
+    change_rates, _ = _checked_file(res / f"change_rates_{sid}.csv", ("transect_id",))
+    change_summary, _ = _checked_file(res / f"change_summary_{sid}.json")
+    rel_summary, _ = _checked_file(res / f"reliability_summary_{sid}.json")
+    rel_curve, _ = _checked_file(res / f"reliability_coverage_risk_{sid}.csv", ("gradient_quantile",))
 
-    n_ok = sum(1 for r in positions if r.get("quality") == "OK")
-    gaps = [float(r["gap_m"]) for r in positions if r.get("quality") == "OK" and r.get("gap_m") and float(r["gap_m"]) > 0]
+    n_ok = sum(1 for r in positions or [] if r.get("quality") == "OK")
+    gaps = [gap for r in positions or [] if r.get("quality") == "OK" and (gap := _num(r.get("gap_m"))) and gap > 0]
     n_direct = n_ok - len(gaps)
 
     return {
         "environment": "RESEARCH_ARCHIVE_IMMUTABLE",
         "research_status": RESEARCH_STATUS,
         "site_id": sid,
+        "crossing_data_status": positions_status,
         "transects_geojson": transects_gj,
         "shorelines": shorelines,
-        "crossing_stats": {
+        "crossing_stats": None if positions is None else {
             "total_observations": len(positions),
             "usable_ok": n_ok,
             "direct_crossings": n_direct,
             "bridged_crossings": len(gaps),
-            "pct_bridged": round((len(gaps) / n_ok * 100.0), 2) if n_ok else 0.0,
-            "median_bridge_m": round(sorted(gaps)[len(gaps) // 2], 2) if gaps else 0.0,
-            "max_bridge_m": round(max(gaps), 2) if gaps else 0.0,
+            "pct_bridged": round((len(gaps) / n_ok * 100.0), 2) if n_ok else None,
+            "median_bridge_m": round(sorted(gaps)[len(gaps) // 2], 2) if gaps else None,
+            "max_bridge_m": round(max(gaps), 2) if gaps else None,
             "rejected_or_no_crossing": len(positions) - n_ok,
         },
         "cross_sensor_metrics": cross_metrics,
         "method_sensitivity": method_sens,
-        "change_rates": change_rates,
+        "change_rates": change_rates or [],
         "change_summary": change_summary,
         "reliability_summary": rel_summary,
-        "reliability_coverage_risk": rel_curve,
+        "reliability_coverage_risk": rel_curve or [],
     }
 
 
 def get_archive_inventory(site_id: str | None = None, sensor: str | None = None, limit: int = 100, offset: int = 0) -> dict:
-    rows = _read_csv(settings.data_dir / "processed" / "path_c_scene_inventory.csv")
+    rows, availability = _checked_file(settings.data_dir / "processed" / "path_c_scene_inventory.csv", ("site_id", "sensor"))
+    if rows is None:
+        return {"total": None, "items": [], "availability": availability}
     if site_id:
         rows = [r for r in rows if r.get("site_id") == site_id]
     if sensor:
         rows = [r for r in rows if sensor.lower() in r.get("sensor", "").lower()]
     total = len(rows)
-    return {"total": total, "items": rows[offset : offset + limit]}
+    return {"total": total, "items": rows[offset : offset + limit], "availability": availability}
 
 
 def get_archive_aois_geojson() -> dict:
     path = settings.data_dir / "processed" / "path_c_imagery_aoi.geojson"
-    return _read_json(path) or {"type": "FeatureCollection", "features": []}
+    data, availability = _checked_file(path, list_key="features")
+    return {**(data or {"type": "FeatureCollection", "features": []}), "availability": availability}
