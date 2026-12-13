@@ -79,6 +79,10 @@ Research status is `IMPLEMENTED_WITH_LIMITATIONS` and is reported by `/health`, 
 
 ## 3. Quick start (Windows, local)
 
+For an isolated development database, install and run the app using the
+[Windows sandbox guide](docs/LOCAL_DEVELOPMENT.md). This is the appropriate
+starting point when the original Path C files or database are unavailable.
+
 ```powershell
 # 1. Environment
 Copy-Item .env.example .env
