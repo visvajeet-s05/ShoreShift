@@ -72,6 +72,9 @@ def check_db_health() -> dict:
             conn.execute(text("SELECT 1"))
             dialect = engine.dialect.name
             postgis_version = None
+            journal_mode = None
+            if dialect == "sqlite":
+                journal_mode = conn.execute(text("PRAGMA journal_mode")).scalar()
             if dialect == "postgresql":
                 try:
                     postgis_version = conn.execute(text("SELECT PostGIS_Version()")).scalar()
@@ -81,6 +84,7 @@ def check_db_health() -> dict:
             "ok": True,
             "dialect": dialect,
             "postgis_version": postgis_version,
+            "journal_mode": journal_mode,
         }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
